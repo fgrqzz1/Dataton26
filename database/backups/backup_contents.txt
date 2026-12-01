@@ -1,0 +1,56 @@
+;
+; Archive created at 2026-12-01 00:03:41 UTC
+;     dbname: yambda_db
+;     TOC Entries: 45
+;     Compression: gzip
+;     Dump Version: 1.16-0
+;     Format: CUSTOM
+;     Integer: 4 bytes
+;     Offset: 8 bytes
+;     Dumped from database version: 18.7
+;     Dumped by pg_dump version: 18.7
+;
+;
+; Selected TOC Entries:
+;
+8; 2615 16387 SCHEMA - analytics yambda
+7; 2615 16386 SCHEMA - core yambda
+6; 2615 16385 SCHEMA - staging yambda
+227; 1259 16413 TABLE core events yambda
+230; 1259 16472 VIEW analytics event_summary yambda
+232; 1259 16480 VIEW analytics listening_statistics yambda
+231; 1259 16476 VIEW analytics user_activity yambda
+229; 1259 16455 TABLE core album_item_mapping yambda
+225; 1259 16406 TABLE core albums yambda
+228; 1259 16438 TABLE core artist_item_mapping yambda
+224; 1259 16400 TABLE core artists yambda
+226; 1259 16412 SEQUENCE core events_event_id_seq yambda
+223; 1259 16394 TABLE core tracks yambda
+222; 1259 16388 TABLE core users yambda
+3549; 0 16455 TABLE DATA core album_item_mapping yambda
+3545; 0 16406 TABLE DATA core albums yambda
+3548; 0 16438 TABLE DATA core artist_item_mapping yambda
+3544; 0 16400 TABLE DATA core artists yambda
+3547; 0 16413 TABLE DATA core events yambda
+3543; 0 16394 TABLE DATA core tracks yambda
+3542; 0 16388 TABLE DATA core users yambda
+3556; 0 0 SEQUENCE SET core events_event_id_seq yambda
+3384; 2606 16461 CONSTRAINT core album_item_mapping album_item_mapping_pkey yambda
+3373; 2606 16411 CONSTRAINT core albums albums_pkey yambda
+3381; 2606 16444 CONSTRAINT core artist_item_mapping artist_item_mapping_pkey yambda
+3371; 2606 16405 CONSTRAINT core artists artists_pkey yambda
+3375; 2606 16427 CONSTRAINT core events events_pkey yambda
+3369; 2606 16399 CONSTRAINT core tracks tracks_pkey yambda
+3367; 2606 16393 CONSTRAINT core users users_pkey yambda
+3385; 1259 16491 INDEX core idx_album_mapping_item yambda
+3382; 1259 16496 INDEX core idx_artist_mapping_item yambda
+3376; 1259 16498 INDEX core idx_events_item_id yambda
+3377; 1259 16490 INDEX core idx_events_source_row yambda
+3378; 1259 16499 INDEX core idx_events_type_source yambda
+3379; 1259 16497 INDEX core idx_events_uid_timestamp yambda
+3390; 2606 16462 FK CONSTRAINT core album_item_mapping album_item_mapping_album_id_fkey yambda
+3391; 2606 16467 FK CONSTRAINT core album_item_mapping album_item_mapping_item_id_fkey yambda
+3388; 2606 16445 FK CONSTRAINT core artist_item_mapping artist_item_mapping_artist_id_fkey yambda
+3389; 2606 16450 FK CONSTRAINT core artist_item_mapping artist_item_mapping_item_id_fkey yambda
+3386; 2606 16433 FK CONSTRAINT core events events_item_id_fkey yambda
+3387; 2606 16428 FK CONSTRAINT core events events_uid_fkey yambda

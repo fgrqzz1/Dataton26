@@ -1,0 +1,26 @@
+# Raw datasets
+data/raw/
+
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environments
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment variables
+.env.env
+.env.*
+!.env.example
+
+__pycache__/
+.venv/
+*.pyc
+
+data/raw/
+
+# Резервные копии PostgreSQL
+database/backups/*.dump
