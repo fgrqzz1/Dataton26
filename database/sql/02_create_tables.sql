@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS core.albums (
 
 CREATE TABLE IF NOT EXISTS core.events (
     event_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    source_row_number BIGINT UNIQUE,
     uid BIGINT NOT NULL REFERENCES core.users(uid),
     item_id BIGINT NOT NULL REFERENCES core.tracks(item_id),
     timestamp BIGINT NOT NULL,

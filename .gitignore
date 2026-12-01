@@ -1,26 +1,18 @@
-# Raw datasets
-data/raw/
+# Секреты
+.env
+.env.*
+!.env.example
 
 # Python
 __pycache__/
 *.pyc
-
-# Virtual environments
 .venv/
 
-# Jupyter
-.ipynb_checkpoints/
-
-# Environment variables
-.env.env
-.env.*
-!.env.example
-
-__pycache__/
-.venv/
-*.pyc
-
+# Исходные данные
 data/raw/
+
+# Временные файлы
+database/tmp/
 
 # Резервные копии PostgreSQL
 database/backups/*.dump
