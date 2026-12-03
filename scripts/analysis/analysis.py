@@ -225,8 +225,8 @@ try:
     mean_share = df_months['top10_share'].mean()
     plt.axhline(mean_share, color='red', linestyle='--', label=f'Среднее: {mean_share:.1f}%')
     
-    plt.title('Устойчивость концентрации: Доля прослушиваний топ-10% по месяцам')
-    plt.xlabel('Месяц от начала датасета')
+    plt.title('Доля прослушиваний топ-10% по месяцам')
+    plt.xlabel('Месяц')
     plt.ylabel('Доля прослушиваний топ-10% (%)')
     plt.xticks(df_months['Месяц']) 
     plt.ylim(0, 100)
