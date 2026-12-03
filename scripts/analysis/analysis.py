@@ -90,10 +90,10 @@ print(anova_table)
 p_value_interaction = anova_table.loc['C(track_category):C(source)', 'PR(>F)']
 print("\nИНТЕРПРЕТАЦИЯ:")
 if p_value_interaction < 0.05:
-    print(f"✅ Гипотеза ПРИНИМАЕТСЯ (p-value = {p_value_interaction:.2e}).")
+    print(f"Гипотеза ПРИНИМАЕТСЯ (p-value = {p_value_interaction:.2e}).")
     print("Различия между рекомендациями и органикой ЗАВИСЯТ от длины трека.")
 else:
-    print(f"❌ Гипотеза ОТВЕРГАЕТСЯ (p-value = {p_value_interaction:.2f}).")
+    print(f"Гипотеза ОТВЕРГАЕТСЯ (p-value = {p_value_interaction:.2f}).")
     print("Эффект от источника одинаков для всех длин треков.")
 
 # Попарное сравнение
