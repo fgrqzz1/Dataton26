@@ -84,34 +84,45 @@
 ```text
 Dataton26/
 │
+├── data/
+│   └── raw/
+│       └── yambda_50m/
+│
 ├── database/
 │   ├── backups/
 │   │   └── yambda_50m.dump
-│   │
 │   ├── scripts/
-│   │   ├── inspect_data.py
-│   │   ├── profile_data.py
 │   │   ├── check_relationships.py
 │   │   ├── estimate_storage.py
-│   │   └── load_events.py
-│   │
+│   │   ├── inspect_data.py
+│   │   ├── load_events.py
+│   │   ├── load_dimensions.py
+│   │   ├── load_mappings.py
+│   │   └── profile_data.py
 │   ├── sql/
 │   │   ├── 01_create_schemas.sql
 │   │   ├── 02_create_tables.sql
 │   │   ├── 03_create_indexes.sql
 │   │   ├── 04_create_views.sql
 │   │   └── 05_validation.sql
-│   │
 │   └── tmp/
 │
-├── data/
-│   └── raw/
-│       └── yambda_50m/
+├── graphics/
+│   ├── listening_concentration.png
+│   ├── monthly_concentration.png
+│   └── top_vs_rest_metrics.png
 │
-├── docker-compose.yml
+├── scripts/
+│   ├── analysis/
+│   │   └── analysis.py
+│   └── data/
+│       └── download_yambda.py
+│
 ├── .env
 ├── .gitignore
-└── README.md
+├── docker-compose.yml
+├── README.md
+└── requirements.txt
 ```
 
 *Структура отражает текущую организацию проекта. Резервная копия и временные файлы не должны попадать в Git.*
