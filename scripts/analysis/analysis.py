@@ -4,12 +4,11 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
-import statsmodels.api as sm
-from statsmodels.formula.api import ols
 from scipy import stats
 from sqlalchemy import create_engine
 from dotenv import load_dotenv
 
+# Настройка подключения
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -19,104 +18,242 @@ if not DATABASE_URL:
 
 engine = create_engine(DATABASE_URL)
 
+print("Начинаем анализ активности пользователей...")
+
 # Выгрузка данных
-print("Загрузка данных из PostgreSQL...")
-query = """
+query_users = """
+    WITH user_stats AS (
+        SELECT 
+            uid,
+            COUNT(*) FILTER (WHERE event_type = 'listen') AS total_listens,
+            AVG(played_ratio_pct) FILTER (WHERE event_type = 'listen') AS avg_played_ratio,
+            COUNT(*) FILTER (WHERE event_type = 'listen' AND is_organic = TRUE)::FLOAT / 
+                NULLIF(COUNT(*) FILTER (WHERE event_type = 'listen'), 0) AS organic_share,
+            COUNT(*) FILTER (WHERE event_type = 'like') AS likes,
+            COUNT(*) FILTER (WHERE event_type = 'dislike') AS dislikes
+        FROM core.events
+        GROUP BY uid
+        HAVING COUNT(*) FILTER (WHERE event_type = 'listen') > 0
+    )
     SELECT 
-        is_organic,
-        played_ratio_pct,
-        track_length_seconds
-    FROM core.events
-    WHERE event_type = 'listen'
-      AND played_ratio_pct IS NOT NULL
-      AND track_length_seconds IS NOT NULL
+        *,
+        -- Считаем реакции на 100 прослушиваний
+        (likes::FLOAT / total_listens) * 100 AS likes_per_100,
+        (dislikes::FLOAT / total_listens) * 100 AS dislikes_per_100
+    FROM user_stats
 """
-df = pd.read_sql(query, engine)
+print("Загрузка статистики по пользователям...")
+df_users = pd.read_sql(query_users, engine)
+print(f"Всего активных пользователей: {len(df_users):,}")
 
-print(f"Успешно загружено строк: {len(df):,}")
+# 1. Смотрим распределение прослушиваний
+print("\n" + "="*50)
+print("1. РАСПРЕДЕЛЕНИЕ ПРОСЛУШИВАНИЙ")
+print("="*50)
 
-# Проверка на случай, если выборка пустая
-if len(df) == 0:
-    raise ValueError("Выборка пуста. Проверь, есть ли данные в таблице core.events")
+# Сортируем пользователей по убыванию прослушиваний
+df_users = df_users.sort_values(by='total_listens', ascending=False).reset_index(drop=True)
+total_listens_all = df_users['total_listens'].sum()
 
-# Переименовываем для красоты графиков
-df['source'] = df['is_organic'].map({True: 'Organic', False: 'Recommended'})
+# Считаем накопительную долю прослушиваний
+df_users['cumulative_share'] = df_users['total_listens'].cumsum() / total_listens_all * 100
 
-# Разбиваем на категории по длине (короткие <2 мин, средние 2-4 мин, длинные >4 мин)
-df['track_category'] = pd.cut(
-    df['track_length_seconds'], 
-    bins=[0, 120, 240, np.inf], 
-    labels=['Short (<2 min)', 'Medium (2-4 min)', 'Long (>4 min)']
-)
+def get_top_share(pct):
+    n_users = int(len(df_users) * (pct / 100))
+    if n_users == 0: return 0
+    return df_users.iloc[n_users - 1]['cumulative_share']
 
-# Убираем возможные NaN в категориях
-df = df.dropna(subset=['track_category'])
+for pct in [1, 5, 10, 20]:
+    share = get_top_share(pct)
+    print(f"Топ-{pct}% пользователей - {share:.2f}% всех прослушиваний.")
 
-print("\nРаспределение по категориям:")
-print(df.groupby(['track_category', 'source'], observed=True)['played_ratio_pct'].agg(['count', 'mean']))
-
-# Строим графики
-print("\nСтроим графики...")
-plt.figure(figsize=(10, 6))
-sns.pointplot(
-    data=df, 
-    x='track_category', 
-    y='played_ratio_pct', 
-    hue='source',
-    errorbar='se',
-    dodge=0.1,
-    markers=['o', 's']
-)
-plt.title('Средняя доля прослушивания: Рекомендации vs Самостоятельный выбор')
-plt.ylabel('Средний played_ratio_pct (%)')
-plt.xlabel('Длина трека')
-plt.legend(title='Источник')
-plt.grid(axis='y', linestyle='--', alpha=0.7)
-
-# Сохраняем график в файл
-plt.savefig(ROOT / "graphics/graphic.png", dpi=300, bbox_inches='tight')
+# Строим график концентрации прослушиваний
+plt.figure(figsize=(8, 6))
+x_axis = np.arange(1, len(df_users) + 1) / len(df_users) * 100
+plt.plot(x_axis, df_users['cumulative_share'], color='purple', linewidth=2)
+plt.plot([0, 100], [0, 100], linestyle='--', color='gray', label='Идеальное равенство')
+plt.title('Концентрация прослушиваний')
+plt.xlabel('Доля пользователей (отсортировано по активности), %')
+plt.ylabel('Накопительная доля прослушиваний, %')
+plt.fill_between(x_axis, df_users['cumulative_share'], x_axis, color='purple', alpha=0.1)
+plt.legend()
+plt.grid(True, linestyle='--', alpha=0.7)
+plt.savefig(ROOT / "graphics/listening_concentration.png", dpi=300, bbox_inches='tight')
 plt.show()
 
-# Статистический анализ
+# 2. Сравниваем ТОП-10% с остальными 90%
 print("\n" + "="*50)
+print("2. СРАВНЕНИЕ ТОП-10% И ОСТАЛЬНЫХ 90%")
 print("ОБЩИЕ РЕЗУЛЬТАТЫ")
 print("="*50)
-# Формула: played_ratio ~ длина + источник + их взаимодействие
-model = ols('played_ratio_pct ~ C(track_category) + C(source) + C(track_category):C(source)', data=df).fit()
-anova_table = sm.stats.anova_lm(model, typ=2)
-print(anova_table)
 
-# Интерпретация результатов
-p_value_interaction = anova_table.loc['C(track_category):C(source)', 'PR(>F)']
-print("\nИНТЕРПРЕТАЦИЯ:")
-if p_value_interaction < 0.05:
-    print(f"Гипотеза ПРИНИМАЕТСЯ (p-value = {p_value_interaction:.2e}).")
-    print("Различия между рекомендациями и органикой ЗАВИСЯТ от длины трека.")
-else:
-    print(f"Гипотеза ОТВЕРГАЕТСЯ (p-value = {p_value_interaction:.2f}).")
-    print("Эффект от источника одинаков для всех длин треков.")
+n_top = int(len(df_users) * 0.10)
+df_top = df_users.iloc[:n_top]
+df_rest = df_users.iloc[n_top:]
 
-# Попарное сравнение
+# Собираем средние показатели для двух групп
+metrics = {
+    'Средний % прослушивания (played_ratio)': ('avg_played_ratio', '%.2f%%'),
+    'Доля органических прослушиваний (is_organic)': ('organic_share', '%.2%'),
+    'Лайков на 100 прослушиваний': ('likes_per_100', '%.2f'),
+    'Дизлайков на 100 прослушиваний': ('dislikes_per_100', '%.2f')
+}
+
+for name, (col, fmt) in metrics.items():
+    top_val = df_top[col].mean()
+    rest_val = df_rest[col].mean()
+    
+    # Форматируем проценты, если нужно
+    if '%' in name:
+        print(f"{name}:")
+        print(f"  Топ-10%: {top_val*100 if col == 'organic_share' else top_val:.2f}% | Остальные: {rest_val*100 if col == 'organic_share' else rest_val:.2f}%")
+        
+        # Проверяем статистическую значимость
+        stat, p_val = stats.mannwhitneyu(df_top[col].dropna(), df_rest[col].dropna(), alternative='two-sided')
+        print(f"  p-value: {p_val:.2e} ({'Значимо' if p_val < 0.05 else 'Не значимо'})\n")
+    else:
+        print(f"{name}:")
+        print(f"  Топ-10%: {top_val:.2f} | Остальные: {rest_val:.2f}")
+        
+        stat, p_val = stats.mannwhitneyu(df_top[col].dropna(), df_rest[col].dropna(), alternative='two-sided')
+        print(f"  p-value: {p_val:.2e} ({'Значимо' if p_val < 0.05 else 'Не значимо'})\n")
+
+# Визуализация различий
+print("\nСтроим графики различий...")
+
+df_bars = pd.DataFrame({
+    'group': ['Top 10%', 'Bottom 90%'],
+    'avg_played': [df_top['avg_played_ratio'].mean(), df_rest['avg_played_ratio'].mean()],
+    'organic_share': [df_top['organic_share'].mean() * 100, df_rest['organic_share'].mean() * 100],
+    'likes': [df_top['likes_per_100'].mean(), df_rest['likes_per_100'].mean()],
+    'dislikes': [df_top['dislikes_per_100'].mean(), df_rest['dislikes_per_100'].mean()]
+})
+
+fig, axes = plt.subplots(1, 4, figsize=(16, 5))
+
+def add_labels(ax, fmt):
+    for container in ax.containers:
+        ax.bar_label(container, fmt=fmt, padding=3, fontweight='bold')
+
+# Процент прослушивания
+ax1 = sns.barplot(data=df_bars, x='group', y='avg_played', hue='group', palette=['#FF7F0E', '#1F77B4'], legend=False, ax=axes[0])
+ax1.set_title('Средний % прослушивания')
+ax1.set_ylabel('%')
+ax1.set_ylim(0, 100)
+add_labels(ax1, '%.1f')
+
+# Доля органических прослушиваний
+ax2 = sns.barplot(data=df_bars, x='group', y='organic_share', hue='group', palette=['#FF7F0E', '#1F77B4'], legend=False, ax=axes[1])
+ax2.set_title('Доля органических прослушиваний')
+ax2.set_ylabel('%')
+ax2.set_ylim(0, 100)
+add_labels(ax2, '%.1f')
+
+# Лайки на 100 прослушиваний
+ax3 = sns.barplot(data=df_bars, x='group', y='likes', hue='group', palette=['#FF7F0E', '#1F77B4'], legend=False, ax=axes[2])
+ax3.set_title('Лайков на 100 прослушиваний')
+ax3.set_ylabel('Количество лайков')
+ax3.set_ylim(0, df_bars['likes'].max() * 1.2) 
+add_labels(ax3, '%.2f')
+
+# Дизлайки на 100 прослушиваний
+ax4 = sns.barplot(data=df_bars, x='group', y='dislikes', hue='group', palette=['#FF7F0E', '#1F77B4'], legend=False, ax=axes[3])
+ax4.set_title('Дизлайков на 100 прослушиваний')
+ax4.set_ylabel('Количество дизлайков')
+ax4.set_ylim(0, df_bars['dislikes'].max() * 1.2)
+add_labels(ax4, '%.2f')
+
+plt.tight_layout()
+plt.savefig(ROOT / "graphics/top_vs_rest_metrics.png", dpi=300, bbox_inches='tight')
+plt.show()
+print("График сохранен в папку 'graphics/'")
+
+# 3. Устойчивость концентрации по месяцам
 print("\n" + "="*50)
-print("ПОПАРНОЕ СРАВНЕНИЕ")
+print("3. УСТОЙЧИВОСТЬ КОНЦЕНТРАЦИИ ПО МЕСЯЦАМ")
 print("="*50)
 
-for cat in df['track_category'].cat.categories:
-    subset = df[df['track_category'] == cat]
+query_months = """
+    WITH monthly_listens AS (
+        SELECT 
+            uid,
+            FLOOR((timestamp / 17280.0) / 30)::INT AS month_num,
+            COUNT(*) AS listens
+        FROM core.events
+        WHERE event_type = 'listen'
+        GROUP BY uid, month_num
+    ),
+    ranked_users AS (
+        SELECT 
+            month_num,
+            uid,
+            listens,
+            ROW_NUMBER() OVER(PARTITION BY month_num ORDER BY listens DESC) as rn,
+            SUM(listens) OVER(PARTITION BY month_num) as total_month_listens,
+            COUNT(uid) OVER(PARTITION BY month_num) as total_month_users
+        FROM monthly_listens
+    )
+    SELECT 
+        month_num,
+        SUM(listens) AS total_listens,
+        COUNT(uid) AS active_users,
+        (SUM(listens) FILTER (WHERE rn <= (total_month_users * 0.10))::FLOAT / SUM(listens)) * 100 AS top10_share
+    FROM ranked_users
+    GROUP BY month_num
+    ORDER BY month_num;
+"""
+
+print("Расчет концентрации по месяцам...")
+try:
+    df_months = pd.read_sql(query_months, engine)
+    df_months['Месяц'] = df_months['month_num'] + 1
     
-    organic = subset[subset['source'] == 'Organic']['played_ratio_pct']
-    recommended = subset[subset['source'] == 'Recommended']['played_ratio_pct']
+    print("\nДоля прослушиваний топ-10% по месяцам:")
+    print(df_months[['Месяц', 'active_users', 'top10_share']].to_string(index=False))
     
-    if len(organic) > 0 and len(recommended) > 0:
-        stat, p_val = stats.mannwhitneyu(organic, recommended, alternative='two-sided')
-        
-        print(f"\n--- {cat} ---")
-        print(f"  Органика:     {organic.mean():.2f}% (медиана: {organic.median():.0f}%)")
-        print(f"  Рекомендации: {recommended.mean():.2f}% (медиана: {recommended.median():.0f}%)")
-        print(f"  Разница:      {organic.mean() - recommended.mean():.2f} п.п.")
-        print(f"  p-value:      {p_val:.2e}")
-        
-        if p_val < 0.05:
-            print("  -> Различия статистически значимы.")
-        else:
-            print("  -> Различия НЕ значимы.")
+    # Строим график устойчивости
+    plt.figure(figsize=(10, 5))
+    sns.lineplot(
+        data=df_months, 
+        x='Месяц', 
+        y='top10_share', 
+        marker='o', 
+        color='green',
+        linewidth=2
+    )
+    
+    mean_share = df_months['top10_share'].mean()
+    plt.axhline(mean_share, color='red', linestyle='--', label=f'Среднее: {mean_share:.1f}%')
+    
+    plt.title('Доля прослушиваний топ-10% по месяцам')
+    plt.xlabel('Месяц')
+    plt.ylabel('Доля прослушиваний топ-10% (%)')
+    plt.xticks(df_months['Месяц']) 
+    plt.ylim(0, 100)
+    plt.legend()
+    plt.grid(True, linestyle='--', alpha=0.7)
+    
+    plt.savefig(ROOT / "graphics/monthly_concentration.png", dpi=300, bbox_inches='tight')
+    plt.show()
+
+    # Вывод текстового ответа на вопрос
+    mean_share = df_months['top10_share'].mean()
+    std_dev = df_months['top10_share'].std()
+    
+    # Считаем коэффициент вариации
+    cv = (std_dev / mean_share) * 100
+
+    print("\nВЫВОД:")
+    print(f"Средняя доля топ-10% за все месяцы: {mean_share:.2f}%")
+    print(f"Стандартное отклонение: {std_dev:.2f} п.п.")
+    print(f"Коэффициент вариации: {cv:.2f}%")
+    
+    if cv < 33.3:
+        print("Концентрация УСТОЙЧИВА (CV < 33.3%).")
+        print("Разброс значений по месяцам незначителен, система стабильна.")
+    else:
+        print("Концентрация НЕУСТОЙЧИВА (CV >= 33.3%).")
+        print("Данные сильно различаются от месяца к месяцу.")
+
+except Exception as e:
+    print(f"Ошибка при расчете по месяцам: {e}")
